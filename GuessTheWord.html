@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Guess The Word</title>
+    <style>
+        :root {
+            --bg-color: #121213;
+            --tile-bg: #3a3a3c;
+            --text-color: #ffffff;
+            --green: #538d4e;
+            --yellow: #b59f3b;
+            --red: #a22c2c;
+            --border-color: #565758;
+            --button-bg: #4CAF50;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            font-family: Arial, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 2rem;
+            text-transform: uppercase;
+            letter-spacing: 0.2rem;
+        }
+
+        /* --- Setup Screen --- */
+        .setup-container, .input-area {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .game-input {
+            padding: 10px;
+            font-size: 1rem;
+            border: 2px solid var(--border-color);
+            background-color: var(--tile-bg);
+            color: var(--text-color);
+            border-radius: 5px;
+            text-transform: uppercase;
+        }
+
+        .game-button {
+            padding: 10px 20px;
+            font-size: 1rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 5px;
+            background-color: var(--button-bg);
+            color: var(--text-color);
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .game-button:hover {
+            opacity: 0.9;
+        }
+        
+        /* --- Game Area --- */
+        .game-container {
+            display: none; /* Initially hidden */
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .game-board {
+            display: grid;
+            grid-gap: 5px;
+            margin-bottom: 20px;
+        }
+
+        .tile {
+            width: 60px;
+            height: 60px;
+            border: 2px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            transition: transform 0.6s; /* Only transition the transform */
+            transform-style: preserve-3d;
+        }
+        
+        .tile.flip {
+            transform: rotateX(360deg);
+        }
+
+        /* Tile colors */
+        .tile.correct {
+            background-color: var(--green);
+            border-color: var(--green);
+        }
+
+        .tile.present {
+            background-color: var(--yellow);
+            border-color: var(--yellow);
+        }
+
+        .tile.absent {
+            background-color: var(--red);
+            border-color: var(--red);
+        }
+        
+        #message-area {
+            height: 24px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+
+        /* --- ADDED FOR SOUND EFFECTS --- */
+        #sound-effects-container {
+            display: none;
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>Guess The Word</h1>
+
+    <div id="setup-container" class="setup-container">
+        <input type="password" id="secret-word-input" class="game-input" placeholder="Enter secret word...">
+        <button id="start-game-btn" class="game-button">Start Game</button>
+    </div>
+
+    <div id="game-container" class="game-container">
+        <div id="game-board" class="game-board"></div>
+        <div class="input-area">
+            <input type="text" id="guess-input" class="game-input" placeholder="Enter your guess...">
+            <button id="guess-btn" class="game-button">Guess</button>
+        </div>
+        <div id="message-area"></div>
+        <button id="restart-btn" class="game-button" style="display: none;">Play Again</button>
+    </div>
+
+    <div id="sound-effects-container">
+        <audio id="flip-sound" src="flip.mp3.mp3" preload="auto"></audio>
+        <audio id="win-sound" src="win.mp3.mp3" preload="auto"></audio>
+        <audio id="lose-sound" src="lose.mp3.mp3" preload="auto"></audio>
+    </div>
+
+
+    <script>
+        // --- DOM Elements ---
+        const setupContainer = document.getElementById('setup-container');
+        const secretWordInput = document.getElementById('secret-word-input');
+        const startGameBtn = document.getElementById('start-game-btn');
+        
+        const gameContainer = document.getElementById('game-container');
+        const gameBoard = document.getElementById('game-board');
+        const guessInput = document.getElementById('guess-input');
+        const guessBtn = document.getElementById('guess-btn');
+        const messageArea = document.getElementById('message-area');
+        const restartBtn = document.getElementById('restart-btn');
+
+        // --- ADDED: Sound Effect Elements ---
+        const flipSound = document.getElementById('flip-sound');
+        const winSound = document.getElementById('win-sound');
+        const loseSound = document.getElementById('lose-sound');
+
+        // --- Game State Variables ---
+        let secretWord = '';
+        let currentRow = 0;
+        const GUESSES_ALLOWED = 6;
+        
+        // --- Event Listeners ---
+        startGameBtn.addEventListener('click', startGame);
+        guessBtn.addEventListener('click', handleGuess);
+        restartBtn.addEventListener('click', resetGame);
+        // Allow pressing Enter to submit guess
+        guessInput.addEventListener('keyup', (event) => {
+            if (event.key === 'Enter') {
+                handleGuess();
+            }
+        });
+
+// --- Functions ---
+// --- ADDED: Play Sound Helper Function ---
+function playSound(soundElement) {
+    // Reset sound to the beginning to allow for rapid plays
+    soundElement.currentTime = 0;
+    soundElement.play();
+}
+
+function startGame() {
+    const word = secretWordInput.value.trim().toUpperCase();
+    if (!word || !/^[A-Z]+$/.test(word)) {
+        alert('Please enter a valid word (letters only).');
+        return;
+    }
+    secretWord = word;
+    
+    setupContainer.style.display = 'none';
+    gameContainer.style.display = 'flex';
+    guessInput.maxLength = secretWord.length;
+    
+    createGameBoard();
+}
+
+function createGameBoard() {
+    gameBoard.innerHTML = '';
+    gameBoard.style.gridTemplateColumns = `repeat(${secretWord.length}, 1fr)`;
+    for (let i = 0; i < GUESSES_ALLOWED * secretWord.length; i++) {
+        const tile = document.createElement('div');
+        tile.classList.add('tile');
+        gameBoard.appendChild(tile);
+    }
+}
+
+function handleGuess() {
+    const guess = guessInput.value.trim().toUpperCase();
+
+    if (guess.length !== secretWord.length) {
+        messageArea.textContent = `Guess must be ${secretWord.length} letters long.`;
+        return;
+    }
+    if (currentRow >= GUESSES_ALLOWED) return;
+
+    messageArea.textContent = '';
+    processGuess(guess);
+    currentRow++;
+    guessInput.value = '';
+
+    if (guess === secretWord) {
+        endGame(true);
+    } else if (currentRow === GUESSES_ALLOWED) {
+        endGame(false);
+    }
+}
+
+function processGuess(guess) {
+    const secretWordLetters = secretWord.split('');
+    const guessLetters = guess.split('');
+    const tileStatuses = Array(secretWord.length).fill(null);
+
+    for (let i = 0; i < guessLetters.length; i++) {
+        if (guessLetters[i] === secretWordLetters[i]) {
+            tileStatuses[i] = 'correct';
+            secretWordLetters[i] = null;
+        }
+    }
+
+    for (let i = 0; i < guessLetters.length; i++) {
+        if (tileStatuses[i] === 'correct') continue;
+
+        const letterIndexInSecret = secretWordLetters.indexOf(guessLetters[i]);
+        if (letterIndexInSecret !== -1) {
+            tileStatuses[i] = 'present';
+            secretWordLetters[letterIndexInSecret] = null;
+        } else {
+            tileStatuses[i] = 'absent';
+        }
+    }
+
+    updateBoard(guess, tileStatuses);
+}
+
+function updateBoard(guess, statuses) {
+    const rowTiles = gameBoard.children;
+    const startIdx = currentRow * secretWord.length;
+    let isWinOrLose = false; // Add a flag to check if the game is about to end
+
+    for (let i = 0; i < secretWord.length; i++) {
+        const tile = rowTiles[startIdx + i];
+        const letter = guess[i];
+
+        setTimeout(() => {
+            tile.classList.add('flip');
+            
+            // Do not play flip sound if the game is won on this guess
+            if (guess === secretWord || currentRow + 1 >= GUESSES_ALLOWED && i === secretWord.length - 1) {
+                isWinOrLose = true;
+            }
+            if (!isWinOrLose) {
+                playSound(flipSound);
+            }
+            
+            setTimeout(() => {
+                tile.textContent = letter;
+                tile.classList.add(statuses[i]);
+            }, 300);
+            
+        }, i * 350);
+    }
+}
+
+function endGame(isWin) {
+    guessInput.disabled = true;
+    guessBtn.disabled = true;
+    restartBtn.style.display = 'block';
+
+    if (isWin) {
+        messageArea.textContent = 'Congratulations, you won! 🎉';
+        playSound(winSound);
+    } else {
+        messageArea.textContent = `Game Over. The word was: ${secretWord}`;
+        playSound(loseSound);
+    }
+}
+
+function resetGame() {
+    secretWord = '';
+    currentRow = 0;
+    
+    secretWordInput.value = '';
+    guessInput.value = '';
+    messageArea.textContent = '';
+
+    setupContainer.style.display = 'flex';
+    gameContainer.style.display = 'none';
+    restartBtn.style.display = 'none';
+
+    guessInput.disabled = false;
+    guessBtn.disabled = false;
+}
+
+    </script>
+</body>
+</html>
